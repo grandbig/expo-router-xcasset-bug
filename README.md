@@ -5,8 +5,9 @@ declared with the **`xcasset`** prop renders an **image set** (raster) but is **
 a **symbol set** (custom SF Symbol), even though the symbol is registered in the asset
 catalog and compiles correctly.
 
-This repo is the default Expo template with the two tab icons changed to `xcasset`, plus a
-tiny config plugin that registers both an image set and a symbol set in the iOS asset catalog.
+This repo is a stripped-down `create-expo-app` project: two trivial screens, `NativeTabs`
+with two `xcasset` icons, and a tiny config plugin that registers both an image set and a
+symbol set in the iOS asset catalog.
 
 ## Versions
 
@@ -22,10 +23,10 @@ tiny config plugin that registers both an image set and a symbol set in the iOS 
    asset-catalog compile)
 4. `npx expo run:ios` (iOS Simulator is fine — no signing needed)
 
-Two tabs (`src/components/app-tabs.tsx`), both using `xcasset`:
+Two tabs (`src/app/_layout.tsx`), both using `xcasset`:
 
-- **Home** — `xcasset="reproImage"` (image set / raster) → **renders**
-- **Explore** — `xcasset="reproSymbol"` (custom SF Symbol set) → **blank**
+- **Image set** — `xcasset="reproImage"` (image set / raster) → **renders**
+- **Symbol set** — `xcasset="reproSymbol"` (custom SF Symbol set) → **blank**
 
 ## Expected
 
@@ -35,7 +36,7 @@ are valid asset-catalog images.
 
 ## Actual
 
-The Explore tab icon (symbol set) is blank. Metro logs:
+The "Symbol set" tab icon is blank. Metro logs:
 
 ```
 WARN  Could not find image file://.../<App>.app/reproSymbol.png
