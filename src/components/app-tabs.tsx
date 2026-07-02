@@ -12,20 +12,20 @@ export default function AppTabs() {
       backgroundColor={colors.background}
       indicatorColor={colors.backgroundElement}
       labelStyle={{ selected: { color: colors.text } }}>
+      {/* xcasset -> an IMAGE SET (raster PNG) in the asset catalog: RENDERS. */}
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/home.png')}
-          renderingMode="template"
-        />
+        <NativeTabs.Trigger.Icon xcasset="reproImage" />
       </NativeTabs.Trigger>
 
+      {/* xcasset -> a SYMBOL SET (custom SF Symbol) in the asset catalog: BLANK (the bug).
+          Same prop, same catalog, asset compiles fine (actool) and is in the binary, yet
+          the icon does not render. expo-router converts xcasset to { uri: name }
+          (RCTImageLoader / file lookup), which cannot load a symbol image; it should emit
+          { type: 'xcasset', name } -> [UIImage imageNamed:] (supported by react-native-screens). */}
       <NativeTabs.Trigger name="explore">
         <NativeTabs.Trigger.Label>Explore</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/explore.png')}
-          renderingMode="template"
-        />
+        <NativeTabs.Trigger.Icon xcasset="reproSymbol" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

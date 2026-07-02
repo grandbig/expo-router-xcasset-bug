@@ -1,56 +1,81 @@
-# Welcome to your Expo app 👋
+# expo-router NativeTabs `xcasset` icon does not render a **symbol set** on iOS
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Minimal reproduction for a bug in `expo-router/unstable-native-tabs`: on iOS, a tab icon
+declared with the **`xcasset`** prop renders an **image set** (raster) but is **blank** for
+a **symbol set** (custom SF Symbol), even though the symbol is registered in the asset
+catalog and compiles correctly.
 
-## Get started
+This repo is the default Expo template with the two tab icons changed to `xcasset`, plus a
+tiny config plugin that registers both an image set and a symbol set in the iOS asset catalog.
 
-1. Install dependencies
+## Versions
 
-   ```bash
-   npm install
-   ```
+- expo `~57.0.1`, expo-router `~57.0.2`, react-native `0.86.0`, react-native-screens `4.25.2`
+- (Also present on expo-router `main` and SDK 56 / expo-router `56.2.x`.)
 
-2. Start the app
+## Steps to reproduce
 
-   ```bash
-   npx expo start
-   ```
+1. `npm install`
+2. `npx expo prebuild -p ios` (runs `plugins/withReproImageset`, which adds
+   `reproImage.imageset` and `reproSymbol.symbolset` to `ios/<proj>/Images.xcassets`)
+3. `rm -rf ~/Library/Developer/Xcode/DerivedData/exporouterxcassetbug-*` (ensure a clean
+   asset-catalog compile)
+4. `npx expo run:ios` (iOS Simulator is fine — no signing needed)
 
-In the output, you'll find options to open the app in a
+Two tabs (`src/components/app-tabs.tsx`), both using `xcasset`:
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+- **Home** — `xcasset="reproImage"` (image set / raster) → **renders**
+- **Explore** — `xcasset="reproSymbol"` (custom SF Symbol set) → **blank**
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Expected
 
-## Get a fresh project
+`xcasset` renders the referenced asset-catalog entry, as documented
+(https://docs.expo.dev/router/advanced/native-tabs/). This should include symbol sets, which
+are valid asset-catalog images.
 
-When you're ready, run:
+## Actual
 
-```bash
-npm run reset-project
+The Explore tab icon (symbol set) is blank. Metro logs:
+
+```
+WARN  Could not find image file://.../<App>.app/reproSymbol.png
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+i.e. `xcasset` is resolved as an image **file** (`reproSymbol.png`) via `RCTImageLoader`,
+not via the asset catalog (`[UIImage imageNamed:]`). RN's file/uri loader can resolve a
+raster image set, but not a symbol set.
 
-### Other setup steps
+## Root cause
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+`packages/expo-router/src/native-tabs/utils/optionsIconConverter.ios.ts`
+→ `convertOptionsIconToScreensPropsIcon` maps `xcasset` to an image source `uri`:
 
-## Learn more
+```ts
+const imageSource =
+  'xcasset' in icon && icon.xcasset ? { uri: icon.xcasset } : icon.src;
+// -> returns { type: 'templateSource' | 'imageSource', ...: imageSource }
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+That `{ uri: 'reproSymbol' }` goes through `RCTImageLoader` (file lookup) in
+react-native-screens, which cannot produce a symbol image.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+react-native-screens **already supports** a dedicated asset-catalog icon type:
+`parseIconToNativeProps` (TabsScreen.ios) accepts `{ type: 'xcasset', name }`, which maps to
+native `RNSTabsIconTypeXcasset` → `[UIImage imageNamed:]`
+(`RNSTabBarAppearanceCoordinator.mm`) and works for both image sets and symbol sets.
+expo-router never emits that shape, so the asset-catalog path is unreachable.
 
-## Join the community
+## Suggested fix
 
-Join our community of developers creating universal apps.
+In `convertOptionsIconToScreensPropsIcon`, handle `xcasset` before the `src` branch,
+mirroring the `sfSymbol` branch:
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```ts
+if (icon && 'xcasset' in icon && icon.xcasset) {
+  return { type: 'xcasset', name: icon.xcasset };
+}
+```
+
+Verified locally (via a patched expo-router): with this change the symbol set renders and
+tints via `iconColor`. `selectedIcon` uses the same converter, so
+`xcasset={{ default, selected }}` works too.
