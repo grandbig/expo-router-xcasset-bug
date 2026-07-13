@@ -64,19 +64,68 @@ react-native-screens **already supports** a dedicated asset-catalog icon type:
 `parseIconToNativeProps` (TabsScreen.ios) accepts `{ type: 'xcasset', name }`, which maps to
 native `RNSTabsIconTypeXcasset` → `[UIImage imageNamed:]`
 (`RNSTabBarAppearanceCoordinator.mm`) and works for both image sets and symbol sets.
-expo-router never emits that shape, so the asset-catalog path is unreachable.
+NativeTabs never emits that shape, so the asset-catalog path is unreachable.
+
+Notably, expo-router itself **already emits the correct shape elsewhere**. The Stack toolbar
+converter (`src/layouts/stack-utils/toolbar/shared.ts`) routes bottom-placement `xcasset`
+icons through the native asset-catalog type, and only falls back to the image pipeline for
+`src` (and non-bottom placements):
+
+```ts
+// Bottom placement xcasset uses native xcasset type
+if ('xcasset' in iconComponentProps && isBottomPlacement) {
+  return { type: 'xcasset', name: iconComponentProps.xcasset };
+}
+// Unified image path for src and xcasset (non-bottom)
+```
+
+So this is an inconsistency inside expo-router — NativeTabs was not updated to use the
+asset-catalog path — rather than a missing capability in react-native-screens.
 
 ## Suggested fix
 
 In `convertOptionsIconToScreensPropsIcon`, handle `xcasset` before the `src` branch,
-mirroring the `sfSymbol` branch:
+mirroring the `sfSymbol` branch and the Stack toolbar converter above:
 
 ```ts
 if (icon && 'xcasset' in icon && icon.xcasset) {
-  return { type: 'xcasset', name: icon.xcasset };
+  const explicitRenderingMode = 'renderingMode' in icon ? icon.renderingMode : undefined;
+  if (!explicitRenderingMode) {
+    return { type: 'xcasset', name: icon.xcasset };
+  }
+  // An explicit renderingMode still falls through to the image pipeline below,
+  // which is the only path that can force template/original today.
 }
 ```
 
-Verified locally (via a patched expo-router): with this change the symbol set renders and
-tints via `iconColor`. `selectedIcon` uses the same converter, so
-`xcasset={{ default, selected }}` works too.
+No react-native-screens change is required.
+
+### Verified behavior (iOS 26 simulator, patched `expo-router` in `node_modules`)
+
+| | before | after |
+| --- | --- | --- |
+| `xcasset="reproSymbol"` (symbol set) | blank, `Could not find image .../reproSymbol.png` | **renders**, warning gone |
+| `xcasset="reproImage"` (image set) | renders in its original colors | renders, **tinted by the tab bar tint color** |
+
+`selectedIcon` uses the same converter, so `xcasset={{ default, selected }}` works too.
+
+### Backwards-compatibility note
+
+The one behavior change is the image-set tint above, and it is worth calling out explicitly.
+
+Today `xcasset` shares the `src` pipeline, where the rendering mode is decided in JS
+(`renderingMode ?? (iconColor !== undefined ? 'template' : 'original')`) and applied natively
+via `imageWithRenderingMode:`. Since `renderingMode` is only part of the `src` variant of
+`SymbolOrImageSource`, an `xcasset` icon without `iconColor` currently ends up as
+`UIImageRenderingModeAlwaysOriginal`.
+
+With the fix, `[UIImage imageNamed:]` returns the image with the rendering mode declared in
+the asset catalog ("Render As"), and UIKit renders tab bar item images as templates by
+default. A multicolor PNG image set used without `iconColor` will therefore be tinted instead
+of keeping its own colors. That is UIKit's normal behavior for asset-catalog images, and it
+can be restored by setting **Render As: Original Image** on the image set — but it is a
+visible change for existing users, so it probably deserves a changelog entry.
+
+If an explicit JS-side override is wanted later, `PlatformIconIOSXcasset` in
+react-native-screens would need a `renderingMode` field (it is `{ type, name }` today). That
+is a follow-up, not a prerequisite for this fix.

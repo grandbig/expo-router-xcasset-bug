@@ -1,0 +1,20 @@
+--- a/node_modules/expo-router/build/native-tabs/utils/optionsIconConverter.ios.js
++++ b/node_modules/expo-router/build/native-tabs/utils/optionsIconConverter.ios.js
+@@ -50,6 +50,17 @@
+             name: icon.sf,
+         };
+     }
++    // Asset catalog entries (image sets AND symbol sets) must be resolved through
++    // [UIImage imageNamed:], which react-native-screens exposes as the `xcasset` icon type.
++    // Mirrors what expo-router already does for bottom-placement Stack toolbar icons.
++    if (icon && 'xcasset' in icon && icon.xcasset) {
++        const explicitRenderingMode = 'renderingMode' in icon ? icon.renderingMode : undefined;
++        if (!explicitRenderingMode) {
++            return { type: 'xcasset', name: icon.xcasset };
++        }
++        // Explicit renderingMode still falls back to the image pipeline, which is the only
++        // path that can force template/original today.
++    }
+     if (icon && (('xcasset' in icon && icon.xcasset) || ('src' in icon && icon.src))) {
+         const imageSource = 'xcasset' in icon && icon.xcasset
+             ? { uri: icon.xcasset }
