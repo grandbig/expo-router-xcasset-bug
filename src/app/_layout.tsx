@@ -18,7 +18,7 @@ export default function RootLayout() {
           -> [UIImage imageNamed:] (already supported by react-native-screens). */}
       <NativeTabs.Trigger name="explore">
         <NativeTabs.Trigger.Label>Symbol set</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon xcasset="reproSymbol" />
+        <NativeTabs.Trigger.Icon customSymbol="reproSymbol" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

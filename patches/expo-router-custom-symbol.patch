@@ -1,0 +1,104 @@
+--- a/node_modules/expo-router/build/native-tabs/common/elements.d.ts
++++ b/node_modules/expo-router/build/native-tabs/common/elements.d.ts
+@@ -86,6 +86,29 @@
+         selected: SFSymbol;
+     };
+ }
++export interface CustomSymbolIcon {
++    /**
++     * The name of a custom symbol (symbol set) in the iOS asset catalog.
++     *
++     * Unlike `sf`, which resolves a system SF Symbol via `[UIImage systemImageNamed:]`,
++     * this resolves a symbol registered in the asset catalog via `[UIImage imageNamed:]`.
++     *
++     * The value can be provided in two ways:
++     * - As a string with the symbol set name
++     * - As an object specifying the default and selected states
++     *
++     * @example
++     * ```tsx
++     * <Icon customSymbol="my.custom.symbol" />
++     * ```
++     *
++     * @platform iOS
++     */
++    customSymbol?: string | {
++        default?: string;
++        selected: string;
++    };
++}
+ export interface XcassetIcon {
+     /**
+      * The name of the iOS asset catalog image to use as an icon.
+@@ -173,7 +196,7 @@
+ }
+ export type NativeTabsTriggerIconProps = {
+     selectedColor?: ColorValue;
+-} & ((SFSymbolIcon & DrawableIcon) | (SFSymbolIcon & MaterialIcon) | (SFSymbolIcon & SrcIcon) | (XcassetIcon & DrawableIcon) | (XcassetIcon & MaterialIcon) | (XcassetIcon & SrcIcon) | (MaterialIcon & SrcIcon) | (DrawableIcon & SrcIcon) | SrcIcon);
++} & ((SFSymbolIcon & DrawableIcon) | (SFSymbolIcon & MaterialIcon) | (SFSymbolIcon & SrcIcon) | (CustomSymbolIcon & DrawableIcon) | (CustomSymbolIcon & MaterialIcon) | (CustomSymbolIcon & SrcIcon) | (XcassetIcon & DrawableIcon) | (XcassetIcon & MaterialIcon) | (XcassetIcon & SrcIcon) | (MaterialIcon & SrcIcon) | (DrawableIcon & SrcIcon) | SrcIcon);
+ /**
+  * Renders an icon for the tab.
+  *
+--- a/node_modules/expo-router/build/native-tabs/types.d.ts
++++ b/node_modules/expo-router/build/native-tabs/types.d.ts
+@@ -182,6 +182,11 @@
+      */
+     sf?: SFSymbol;
+     /**
++     * The name of the custom symbol (symbol set) in the iOS asset catalog.
++     * @platform iOS
++     */
++    customSymbol?: string;
++    /**
+      * The name of the iOS asset catalog image to use as an icon.
+      * @platform iOS
+      */
+--- a/node_modules/expo-router/build/native-tabs/utils/icon.d.ts
++++ b/node_modules/expo-router/build/native-tabs/utils/icon.d.ts
+@@ -7,6 +7,7 @@
+ };
+ export type AwaitedIcon = {
+     sf?: SFSymbol;
++    customSymbol?: string;
+     xcasset?: string;
+     drawable?: string;
+ } | {
+--- a/node_modules/expo-router/build/native-tabs/utils/optionsIconConverter.ios.js
++++ b/node_modules/expo-router/build/native-tabs/utils/optionsIconConverter.ios.js
+@@ -26,6 +26,20 @@
+                 : undefined;
+         }
+     }
++    else if ('customSymbol' in props && props.customSymbol) {
++        if (typeof props.customSymbol === 'string') {
++            options.icon = { customSymbol: props.customSymbol };
++            options.selectedIcon = undefined;
++        }
++        else {
++            options.icon = props.customSymbol.default
++                ? { customSymbol: props.customSymbol.default }
++                : undefined;
++            options.selectedIcon = props.customSymbol.selected
++                ? { customSymbol: props.customSymbol.selected }
++                : undefined;
++        }
++    }
+     else if ('xcasset' in props && props.xcasset) {
+         if (typeof props.xcasset === 'string') {
+             options.icon = { xcasset: props.xcasset };
+@@ -50,6 +64,15 @@
+             name: icon.sf,
+         };
+     }
++    // A custom symbol lives in the asset catalog, so it must be resolved through
++    // [UIImage imageNamed:] (react-native-screens' `xcasset` icon type), not through
++    // RCTImageLoader, which cannot produce a symbol image.
++    if (icon && 'customSymbol' in icon && icon.customSymbol) {
++        return {
++            type: 'xcasset',
++            name: icon.customSymbol,
++        };
++    }
+     if (icon && (('xcasset' in icon && icon.xcasset) || ('src' in icon && icon.src))) {
+         const imageSource = 'xcasset' in icon && icon.xcasset
+             ? { uri: icon.xcasset }
